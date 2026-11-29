@@ -227,6 +227,73 @@ export const diagnosisOpportunities = [
   'Coletar feedbacks anônimos opcionais como apoio educativo, nunca como punição individual.',
 ]
 
+/* ---------- Dados visuais do relatório de diagnóstico (demonstrativos) ---------- */
+
+export const diagnosisReport = {
+  kicker: 'Relatório de diagnóstico · Ciclo 1',
+  headline: 'O balcão sabe ser cordial. Falta saber o que fazer quando a resposta é “não temos”.',
+  dek: 'Duas semanas de observação, entrevistas e relatos de clientes mostram uma equipe acolhedora, mas sem roteiro comum para os momentos que mais pesam na experiência: produto em falta, dúvida técnica e fila no fim da tarde.',
+  dateLabel: 'Out · 2026',
+  method: [
+    { value: 12, label: 'horas de observação no balcão' },
+    { value: 5, label: 'entrevistas com a equipe' },
+    { value: 38, label: 'relatos de clientes analisados' },
+  ],
+  pullQuote: {
+    text: 'O atendente foi educado, mas não conseguiu me orientar quando o produto estava indisponível.',
+    source: 'Relato anônimo de cliente',
+  },
+  lede: [
+    'A Farmácia Vila Nova recebe a maior parte do seu movimento entre 17h e 20h, quando moradores do bairro passam pela loja na volta do trabalho. É nesse intervalo que se concentram os atendimentos mais delicados — e também os relatos mais críticos.',
+    'Até aqui, novos atendentes aprendiam observando colegas. O resultado é uma equipe gentil, porém com respostas diferentes para a mesma situação, conforme o turno e a experiência de quem está no balcão.',
+  ],
+  analysis: 'O problema não é de atitude, é de repertório. Com três combinados simples de balcão e prática curta e frequente, a equipe tende a transformar os momentos de frustração em oportunidades de fidelização.',
+}
+
+/** Índice de impacto (0–100) e citações em entrevistas/relatos por dificuldade. */
+export const diagnosisIssueMetrics: Record<string, { impact: number; mentions: number; headline: string }> = {
+  'treinamento-informal': { impact: 72, mentions: 9, headline: 'Cada turno responde de um jeito' },
+  'produtos-indisponiveis': { impact: 91, mentions: 14, headline: '“Não temos” encerra a conversa' },
+  'dependencia-farmaceutico': { impact: 84, mentions: 8, headline: 'Dúvida técnica vira pausa sem explicação' },
+  'escuta-ativa': { impact: 66, mentions: 11, headline: 'A pressa fala antes da escuta' },
+  'feedbacks-sem-acompanhamento': { impact: 54, mentions: 4, headline: 'Relatos se perdem no balcão' },
+}
+
+/** Fluxo médio de clientes por hora (dias úteis) e relatos negativos associados. */
+export const diagnosisHourlyFlow = [
+  { hour: '8h', customers: 9, complaints: 0 },
+  { hour: '9h', customers: 14, complaints: 1 },
+  { hour: '10h', customers: 17, complaints: 1 },
+  { hour: '11h', customers: 19, complaints: 1 },
+  { hour: '12h', customers: 22, complaints: 2 },
+  { hour: '13h', customers: 18, complaints: 1 },
+  { hour: '14h', customers: 13, complaints: 0 },
+  { hour: '15h', customers: 14, complaints: 1 },
+  { hour: '16h', customers: 20, complaints: 2 },
+  { hour: '17h', customers: 31, complaints: 5 },
+  { hour: '18h', customers: 38, complaints: 7 },
+  { hour: '19h', customers: 34, complaints: 6 },
+  { hour: '20h', customers: 21, complaints: 3 },
+  { hour: '21h', customers: 10, complaints: 1 },
+]
+
+/** Nível observado x meta do ciclo (escala 0–5). */
+export const diagnosisCompetencyGap = [
+  { name: 'Resolução de problemas', current: 2.1, target: 4 },
+  { name: 'Responsabilidade e segurança', current: 2.6, target: 4.5 },
+  { name: 'Escuta ativa e empatia', current: 2.9, target: 4 },
+  { name: 'Clareza na comunicação', current: 3.2, target: 4 },
+  { name: 'Cordialidade', current: 4.3, target: 4.5 },
+]
+
+/** Distribuição dos 38 relatos de clientes por tema. */
+export const diagnosisFeedbackThemes = [
+  { label: 'Produto em falta', value: 14, tone: 'forest' },
+  { label: 'Espera / fila', value: 11, tone: 'green' },
+  { label: 'Dúvida técnica', value: 8, tone: 'lime' },
+  { label: 'Outros', value: 5, tone: 'muted' },
+] as const
+
 export const consultancyStages: ConsultancyStage[] = [
   {
     id: 'diagnostico',
@@ -285,8 +352,8 @@ export const consultancyStages: ConsultancyStage[] = [
   {
     id: 'validacao',
     step: 4,
-    title: 'Validação com IA',
-    shortTitle: 'Validação com IA',
+    title: 'Validação com Inteligência de Dados Aplicada',
+    shortTitle: 'Validação com Inteligência de Dados Aplicada',
     status: 'current',
     statusLabel: 'Etapa atual',
     dateLabel: 'Semana 4 · Agora',
@@ -490,14 +557,14 @@ export const businessIndicators = [
   {
     label: 'Nota média dos relatos recebidos',
     value: '3,0 / 5',
-    status: 'Demonstrativo',
-    explanation: 'Média dos relatos demonstrativos coletados no início do ciclo; relatos locais enviados hoje atualizam a contagem na hora.',
+    status: 'Base inicial',
+    explanation: 'Média dos relatos registrados no início do ciclo; novas avaliações atualizam a leitura do atendimento.',
   },
   {
     label: 'Recorrência principal nos feedbacks',
     value: 'Produto em falta e clareza',
-    status: 'Demonstrativo',
-    explanation: 'Padrão observado nos comentários fictícios, usado apenas para sugerir capacitações com validação da gestora.',
+    status: 'Atenção recorrente',
+    explanation: 'Padrão observado nos comentários e usado para orientar capacitações, com validação da gestora.',
   },
   {
     label: 'Retorno de clientes / fidelização',
@@ -654,3 +721,92 @@ export function buildActionPlan(linkedIds: string[]): ActionPlanItem[] {
     }))
   return [...baseActionPlan, ...extras]
 }
+
+/* ---------- Escuta de redes sociais (comentários fictícios, demonstrativos) ---------- */
+
+export type SocialPlatform = 'instagram' | 'google' | 'facebook'
+export type SocialSentiment = 'negativo' | 'neutro' | 'positivo'
+
+export interface SocialReview {
+  id: string
+  platform: SocialPlatform
+  author: string
+  handle?: string
+  timeAgo: string
+  rating?: number
+  text: string
+  likes: number
+  theme: string
+  sentiment: SocialSentiment
+  replyFromStore?: string
+}
+
+export const socialListeningQuery = '"Farmácia Vila Nova" OR @farmaciavilanova'
+
+export const diagnosisSocialReviews: SocialReview[] = [
+  {
+    id: 'g1',
+    platform: 'google',
+    author: 'Renata M.',
+    timeAgo: 'há 2 semanas',
+    rating: 2,
+    text: 'Fui buscar um remédio de uso contínuo e só ouvi "não temos". Ninguém se ofereceu pra ver outra unidade ou quando chegaria. Atendente educado, mas saí sem saber o que fazer.',
+    likes: 7,
+    theme: 'Produto em falta',
+    sentiment: 'negativo',
+  },
+  {
+    id: 'i1',
+    platform: 'instagram',
+    author: 'joao.pedro.cwb',
+    handle: '@joao.pedro.cwb',
+    timeAgo: '5 d',
+    text: 'Fila enorme às 18h e ninguém avisa nada 😩 podiam pelo menos dizer quanto tempo falta',
+    likes: 23,
+    theme: 'Espera / fila',
+    sentiment: 'negativo',
+  },
+  {
+    id: 'f1',
+    platform: 'facebook',
+    author: 'Cláudia Ferreira',
+    timeAgo: '3 sem',
+    text: 'Perguntei se podia tomar dois remédios juntos e a moça ficou sem graça, sumiu lá pra dentro e demorou. Depois o farmacêutico explicou super bem, mas fiquei um tempão sem entender o que estava acontecendo.',
+    likes: 12,
+    theme: 'Dúvida técnica',
+    sentiment: 'negativo',
+  },
+  {
+    id: 'g2',
+    platform: 'google',
+    author: 'Marcos A.',
+    timeAgo: 'há 1 mês',
+    rating: 5,
+    text: 'Farmácia de bairro de verdade. A equipe conhece a gente pelo nome e sempre trata com carinho.',
+    likes: 15,
+    theme: 'Cordialidade',
+    sentiment: 'positivo',
+    replyFromStore: 'Obrigada, Marcos! É um prazer atender você. 💚',
+  },
+  {
+    id: 'i2',
+    platform: 'instagram',
+    author: 'bia.lima',
+    handle: '@bia.lima',
+    timeAgo: '1 sem',
+    text: 'Atendimento é sempre gentil, mas toda vez que falta algo a resposta é só "acabou" 🤷‍♀️',
+    likes: 9,
+    theme: 'Produto em falta',
+    sentiment: 'neutro',
+  },
+  {
+    id: 'f2',
+    platform: 'facebook',
+    author: 'Sérgio Nunes',
+    timeAgo: '2 sem',
+    text: 'No fim da tarde parece que todo mundo está com pressa. Mal terminei de falar e já me deram outro produto. Tive que voltar no balcão.',
+    likes: 6,
+    theme: 'Escuta ativa',
+    sentiment: 'negativo',
+  },
+]

@@ -1,9 +1,9 @@
 import {
-  Activity, Award, BarChart3, BriefcaseBusiness, ClipboardList, Compass, GraduationCap,
-  LayoutDashboard, Menu, MessageSquareText, PanelLeftClose, PanelLeftOpen, Play,
-  Stethoscope, Target, UserRound, X,
+  ArrowLeftRight, Award, BarChart3, Bell, BriefcaseBusiness, ClipboardList, GraduationCap,
+  LayoutDashboard, Menu, MessageSquareText, PanelLeftClose, PanelLeftOpen,
+  Store, Stethoscope, UserRound, X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import type { ProfileRole } from './consultancy'
 import { businessProfile, featuredEmployee } from './consultancy'
@@ -19,23 +19,42 @@ export interface NavItem {
 export const managerNav: NavItem[] = [
   { path: '/gestor', label: 'Visão geral', Icon: LayoutDashboard, match: ['/', '/gestor'] },
   { path: '/gestor/diagnostico', label: 'Diagnóstico', Icon: Stethoscope },
-  { path: '/gestor/jornada', label: 'Jornada de consultoria', Icon: Compass },
-  { path: '/gestor/plano', label: 'Plano de ação', Icon: ClipboardList },
-  { path: '/gestor/capacitacao', label: 'Capacitação', Icon: GraduationCap },
-  { path: '/gestor/resultados', label: 'Resultados', Icon: BarChart3 },
-  { path: '/gestor/feedbacks', label: 'Feedbacks dos clientes', Icon: MessageSquareText },
+  { path: '/gestor/plano', label: 'Plano e Capacitação', Icon: ClipboardList, match: ['/gestor/plano', '/gestor/capacitacao'] },
+  { path: '/gestor/resultados', label: 'Evolução da equipe', Icon: BarChart3, match: ['/gestor/resultados', '/gestor/resultados/equipe'] },
+  { path: '/gestor/feedbacks', label: 'Voz do cliente', Icon: MessageSquareText, match: ['/gestor/feedbacks', '/gestor/resultados/negocio'] },
 ]
 
 export const employeeNav: NavItem[] = [
-  { path: '/funcionario', label: 'Minha evolução', Icon: Award },
-  { path: '/treinar', label: 'Minhas missões', Icon: Target },
-  { path: '/funcionario/simulacao', label: 'Simulação com IA', Icon: Play, match: ['/funcionario/simulacao', '/missao'] },
-  { path: '/funcionario/resultados', label: 'Meus resultados', Icon: BarChart3, match: ['/funcionario/resultados', '/resultado'] },
+  { path: '/funcionario', label: 'Minha evolução', Icon: Award, match: ['/funcionario', '/funcionario/resultados', '/resultado'] },
+  { path: '/funcionario/simulacao', label: 'Treinamento com IA', Icon: GraduationCap, match: ['/funcionario/simulacao', '/treinar', '/missao'] },
 ]
 
 function isActive(item: NavItem, path: string) {
   if (item.match) return item.match.includes(path)
   return item.path === path
+}
+
+function pageTitleForPath(path: string, profile: ProfileRole) {
+  if (profile === 'employee') {
+    if (path === '/funcionario/simulacao' || path === '/treinar' || path === '/missao') return 'Treinamento com IA'
+    if (path === '/resultado') return 'Avaliação da missão'
+    return 'Minha evolução'
+  }
+  switch (path) {
+    case '/gestor/diagnostico':
+      return 'Diagnóstico do negócio'
+    case '/gestor/plano':
+    case '/gestor/capacitacao':
+      return 'Plano e Capacitação'
+    case '/gestor/resultados':
+    case '/gestor/resultados/equipe':
+      return 'Evolução da equipe'
+    case '/gestor/feedbacks':
+    case '/gestor/resultados/negocio':
+      return 'Voz do cliente'
+    default:
+      return 'Visão geral'
+  }
 }
 
 export function AppShell({
@@ -55,16 +74,38 @@ export function AppShell({
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [notificationOpen, setNotificationOpen] = useState(false)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
+  const notificationRef = useRef<HTMLDivElement>(null)
   const items = profile === 'manager' ? managerNav : employeeNav
+  const activeName = profile === 'manager' ? businessProfile.managerName : featuredEmployee.name
+  const activeRole = profile === 'manager' ? 'Gestora' : featuredEmployee.role
+  const activeInitials = activeName.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('')
+  const currentTitle = pageTitleForPath(path, profile)
 
-  useEffect(() => { setDrawerOpen(false) }, [path, profile])
+  useEffect(() => { setDrawerOpen(false); setProfileMenuOpen(false) }, [path, profile])
 
   useEffect(() => {
-    if (!drawerOpen) return
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setDrawerOpen(false) }
+    if (!drawerOpen && !profileMenuOpen && !notificationOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setDrawerOpen(false); setProfileMenuOpen(false); setNotificationOpen(false) }
+    }
+    const onPointerDown = (event: MouseEvent | globalThis.MouseEvent) => {
+      if (profileMenuOpen && profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false)
+      }
+      if (notificationOpen && notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
+        setNotificationOpen(false)
+      }
+    }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [drawerOpen])
+    window.addEventListener('mousedown', onPointerDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('mousedown', onPointerDown)
+    }
+  }, [drawerOpen, profileMenuOpen, notificationOpen])
 
   function handleLink(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -87,8 +128,8 @@ export function AppShell({
             aria-label="AtendeLab, início"
             onClick={event => handleLink(event, profile === 'manager' ? '/gestor' : '/funcionario')}
           >
-            <img src="/mark.svg" width="32" height="32" alt="" />
-            {!collapsed && <strong>Atende<span>Lab</span></strong>}
+            <span className="sidebar-logo-mark"><img src="/mark.svg" width="32" height="32" alt="" /></span>
+            {!collapsed && <span className="sidebar-logo-type"><strong>Atende<span>Lab</span></strong><small>PLATAFORMA DE VAREJO</small></span>}
           </a>
           <button
             type="button"
@@ -109,31 +150,43 @@ export function AppShell({
         </div>
 
         <nav className="sidebar-nav" aria-label={profile === 'manager' ? 'Navegação do gestor' : 'Navegação do funcionário'}>
-          {items.map(item => {
-            const active = isActive(item, path)
-            return (
-              <a
-                key={item.path}
-                href={item.path}
-                className={active ? 'active' : ''}
-                aria-current={active ? 'page' : undefined}
-                title={collapsed ? item.label : undefined}
-                onClick={event => handleLink(event, item.path)}
-              >
-                <item.Icon size={18} strokeWidth={active ? 2.1 : 1.75} />
-                {!collapsed && <span>{item.label}</span>}
-              </a>
-            )
-          })}
+          {!collapsed && <span className="sidebar-nav-heading">{profile === 'manager' ? 'GESTÃO DA LOJA' : 'JORNADA DO ATENDENTE'}</span>}
+          <div className="sidebar-nav-items">
+            {items.map(item => {
+              const active = isActive(item, path)
+              return (
+                <a
+                  key={item.path}
+                  href={item.path}
+                  className={active ? 'active' : ''}
+                  aria-current={active ? 'page' : undefined}
+                  title={collapsed ? item.label : undefined}
+                  onClick={event => handleLink(event, item.path)}
+                >
+                  <span className="sidebar-nav-icon"><item.Icon size={17} strokeWidth={active ? 2.1 : 1.8} /></span>
+                  {!collapsed && <span>{item.label}</span>}
+                </a>
+              )
+            })}
+          </div>
         </nav>
 
         {!collapsed && (
           <div className="sidebar-foot">
-            <div className="sidebar-store">
-              <strong>{businessProfile.name}</strong>
-              <span>{profile === 'manager' ? businessProfile.segment : `${featuredEmployee.name}, ${featuredEmployee.role}`}</span>
-            </div>
-            <span className="demo-footnote">Ambiente demonstrativo</span>
+            <section className="sidebar-workspace" aria-label="Estabelecimento e usuário atual">
+              <div className="workspace-store">
+                <span className="workspace-icon"><Store size={16} /></span>
+                <strong className="workspace-name">{businessProfile.name}</strong>
+              </div>
+
+              <div className="workspace-divider" />
+
+              <div className="workspace-user">
+                <span className="workspace-avatar">{activeInitials}</span>
+                <span className="workspace-user-copy"><strong>{activeName}</strong><small>{activeRole}</small></span>
+                <span className="workspace-presence" aria-label="Sessão ativa" />
+              </div>
+            </section>
           </div>
         )}
       </aside>
@@ -151,38 +204,93 @@ export function AppShell({
               <Menu size={20} />
             </button>
             <div className="topbar-identity">
-              <strong>{businessProfile.name}</strong>
-              <span>{profile === 'manager' ? `Gestora ${businessProfile.managerName}` : featuredEmployee.name}</span>
+              <strong>{currentTitle}</strong>
+              <span className="topbar-store-mobile">{businessProfile.name}</span>
             </div>
           </div>
 
           <div className="topbar-right">
-            <div className="profile-switch" role="group" aria-label="Alternar perfil">
-              <button
-                type="button"
-                className={profile === 'manager' ? 'selected' : ''}
-                aria-pressed={profile === 'manager'}
-                onClick={() => onSwitchProfile('manager')}
-              >
-                <BriefcaseBusiness size={14} /> Gestor
-              </button>
-              <button
-                type="button"
-                className={profile === 'employee' ? 'selected' : ''}
-                aria-pressed={profile === 'employee'}
-                onClick={() => onSwitchProfile('employee')}
-              >
-                <UserRound size={14} /> Funcionário
-              </button>
-            </div>
+            {profile === 'employee' && (
+              <div className="notification-menu" ref={notificationRef}>
+                <button
+                  type="button"
+                  className={`notification-trigger ${notificationOpen ? 'open' : ''}`}
+                  aria-label="Notificações"
+                  aria-haspopup="dialog"
+                  aria-expanded={notificationOpen}
+                  onClick={() => setNotificationOpen(open => !open)}
+                >
+                  <Bell size={18} />
+                  <span className="notification-dot" aria-hidden="true" />
+                </button>
+                {notificationOpen && (
+                  <div className="notification-popover" role="dialog" aria-label="Notificação de treinamento">
+                    <span className="notification-kicker"><Bell size={14} /> NOVO TREINAMENTO</span>
+                    <p>Com base nas avaliações recentes, geramos um treinamento para você.</p>
+                    <button
+                      type="button"
+                      className="notification-link"
+                      onClick={() => { setNotificationOpen(false); onNavigate('/funcionario/simulacao') }}
+                    >
+                      Abrir treinamento com IA <span aria-hidden="true">→</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
-            <span
-              className={`mode-badge ${status.live ? 'live' : ''}`}
-              title={status.live ? 'IA com Groq pronta para simulação' : 'Simulação em modo demonstração'}
-            >
-              <span className="status-dot" />
-              {status.live ? 'IA disponível' : 'Modo demo'}
-            </span>
+            {status.live && <span className="mode-badge live" title="IA pronta para simulação"><span className="status-dot" />IA disponível</span>}
+
+            <div className="profile-menu" ref={profileMenuRef}>
+              <button
+                type="button"
+                className={`profile-avatar-btn ${profileMenuOpen ? 'open' : ''}`}
+                aria-label="Menu do perfil"
+                aria-haspopup="menu"
+                aria-expanded={profileMenuOpen}
+                title={`${activeName} · ${activeRole}`}
+                onClick={() => setProfileMenuOpen(open => !open)}
+              >
+                <span>{activeInitials}</span>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="profile-popover" role="menu" aria-label="Opções do perfil">
+                  <div className="profile-popover-head">
+                    <span className="profile-popover-avatar" aria-hidden="true">{activeInitials}</span>
+                    <div>
+                      <strong>{activeName}</strong>
+                      <span>{activeRole} · {businessProfile.name}</span>
+                    </div>
+                  </div>
+
+                  <div className="profile-popover-sep" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="profile-popover-item"
+                    onClick={() => {
+                      setProfileMenuOpen(false)
+                      onSwitchProfile(profile === 'manager' ? 'employee' : 'manager')
+                    }}
+                  >
+                    <span className="profile-popover-icon" aria-hidden="true">
+                      {profile === 'manager' ? <UserRound size={16} /> : <BriefcaseBusiness size={16} />}
+                    </span>
+                    <div>
+                      <strong>{profile === 'manager' ? 'Mudar para funcionário' : 'Voltar para gestor'}</strong>
+                      <span>
+                        {profile === 'manager'
+                          ? `${featuredEmployee.name} · ${featuredEmployee.role}`
+                          : `${businessProfile.managerName} · Gestora`}
+                      </span>
+                    </div>
+                    <ArrowLeftRight size={14} className="profile-popover-swap" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -191,10 +299,7 @@ export function AppShell({
         </div>
 
         <footer className="site-footer app-footer">
-          <div>
-            <span><Activity size={14} /> AtendeLab</span>
-            <span>{businessProfile.name} (demonstração)</span>
-          </div>
+          <div><span>AtendeLab</span><span>{businessProfile.name}</span></div>
         </footer>
       </div>
     </div>

@@ -7,9 +7,16 @@ import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import multer from 'multer'
 import { z, ZodError } from 'zod'
-import { answerSchema, feedbackSchema, maxAudioBytes, maxTurns, missionIdSchema, participantTurns } from '../shared/domain'
-import type { Business, MissionId } from '../shared/domain'
-import { advanceSession, closeSession, createSession } from '../shared/SimulationEngine'
+import {
+  aiProviderSchema, answerSchema, emotionSchema, feedbackSchema,
+  maxAudioBytes, maxTurns, missionIdSchema, participantTurns,
+} from '../shared/domain'
+import type { AIProviderId, Business, ConversationTurn, MissionId } from '../shared/domain'
+import { newId } from '../shared/id'
+import { advanceSession, closeSession, createSession, demoEvaluation } from '../shared/SimulationEngine'
+import { examineAnswer, safeModelText } from '../shared/safety'
+import { buildGeminiLiveSetup, DEFAULT_GEMINI_LIVE_MODEL, GeminiApiError } from './gemini'
+import type { GeminiLiveServerAdapter } from './gemini'
 import { buildEvaluation, validateReply } from './provider'
 import type { AIProvider } from './provider'
 import type { SessionRecord, Store } from './store'
@@ -46,6 +53,8 @@ interface Options {
   store: Store
   business: Business
   provider?: AIProvider
+  gemini?: GeminiLiveServerAdapter
+  allowDevProviders?: boolean
   managerKey?: string
   trainingKey?: string
   origins?: string[]
@@ -55,14 +64,25 @@ interface Options {
 }
 
 export function createApp(options: Options) {
-  const { store, business, provider, trainingKey, managerKey } = options
-  const live = Boolean(provider && trainingKey && managerKey && trainingKey !== managerKey)
+  const { store, business, provider, gemini, trainingKey, managerKey } = options
+  const allowDevProviders = Boolean(options.allowDevProviders)
+  const hasKeys = Boolean(trainingKey && managerKey && trainingKey !== managerKey)
+  const groqLive = Boolean(provider && hasKeys)
+  const geminiLive = Boolean(gemini && hasKeys)
+  const live = groqLive || geminiLive
   const busy = new Set<string>()
   const app = express()
   app.disable('x-powered-by')
   if (options.proxyHops) app.set('trust proxy', options.proxyHops)
   app.use(helmet({
-    contentSecurityPolicy: { directives: { upgradeInsecureRequests: null, styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'blob:'] } },
+    contentSecurityPolicy: {
+      directives: {
+        upgradeInsecureRequests: null,
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'", 'wss://generativelanguage.googleapis.com'],
+      },
+    },
     crossOriginResourcePolicy: { policy: 'same-site' },
   }))
   app.use('/api', (req, res, next) => {
@@ -86,21 +106,51 @@ export function createApp(options: Options) {
   })
   app.use('/api', limit(160, 5), express.json({ limit: '12kb' }))
 
-  app.get('/api/status', (_req, res) => res.json({ live, business: live ? business.name : undefined, publicUrl: options.publicUrl }))
+  app.get('/api/status', (_req, res) => res.json({
+    live,
+    business: live ? business.name : undefined,
+    publicUrl: options.publicUrl,
+    ...(allowDevProviders ? {
+      dev: true,
+      providers: {
+        groq: groqLive,
+        geminiLive,
+        geminiMock: true,
+        geminiModel: gemini?.model || DEFAULT_GEMINI_LIVE_MODEL,
+      },
+    } : {}),
+  }))
 
   const requireLive = (_req: Request, _res: Response, next: NextFunction) => {
     if (!live) throw new ClientError(503, 'Modo IA indisponível. A demonstração continua disponível.')
+    next()
+  }
+  const requireSimulationAccess = (_req: Request, _res: Response, next: NextFunction) => {
+    if (!live && !allowDevProviders) throw new ClientError(503, 'Modo IA indisponível. A demonstração continua disponível.')
     next()
   }
   const requireManager = (req: Request, _res: Response, next: NextFunction) => {
     if (!managerKey || !matches(bearer(req), managerKey)) throw new ClientError(401, 'Código do gestor inválido.')
     next()
   }
-  app.post('/api/simulation/start', limit(12, 15), requireLive, (req, res) => {
-    if (!trainingKey || !matches(bearer(req), trainingKey)) throw new ClientError(401, 'Código de treinamento inválido.')
-    const { missionId } = z.object({ missionId: missionIdSchema }).parse(req.body)
+  app.post('/api/simulation/start', limit(12, 15), requireSimulationAccess, (req, res) => {
+    const { missionId, provider: requestedProvider } = z.object({
+      missionId: missionIdSchema,
+      provider: aiProviderSchema.optional(),
+    }).parse(req.body)
+    const selectedProvider: AIProviderId = requestedProvider ?? (groqLive ? 'groq' : geminiLive && allowDevProviders ? 'gemini-live' : 'groq')
+    if (selectedProvider !== 'groq' && !allowDevProviders) {
+      throw new ClientError(403, 'Seleção de provedor alternativo disponível apenas em desenvolvimento.')
+    }
+    if (selectedProvider === 'groq') {
+      if (!groqLive) throw new ClientError(503, 'Motor Groq indisponível.')
+      if (!trainingKey || !matches(bearer(req), trainingKey)) throw new ClientError(401, 'Código de treinamento inválido.')
+    } else if (selectedProvider === 'gemini-live') {
+      if (!geminiLive) throw new ClientError(503, 'Gemini Live indisponível. Configure GEMINI_API_KEY ou use o modo mock.')
+      if (!trainingKey || !matches(bearer(req), trainingKey)) throw new ClientError(401, 'Código de treinamento inválido.')
+    }
     const secret = randomBytes(32).toString('base64url')
-    const session = createSession(missionId, 'live', business.id)
+    const session = createSession(missionId, 'live', business.id, Date.now(), selectedProvider === 'groq' ? undefined : selectedProvider)
     store.save({ session, secret: digest(secret), audioCalls: 0, responseCalls: 0, evaluationCalls: 0 })
     res.status(201).json({ session, secret })
   })
@@ -119,11 +169,11 @@ export function createApp(options: Options) {
     try { await task() } finally { busy.delete(id) }
   }
 
-  app.get('/api/simulation/:id', requireLive, (req, res) => {
+  app.get('/api/simulation/:id', requireSimulationAccess, (req, res) => {
     res.json(access(req, req.params.id).session)
   })
 
-  app.delete('/api/simulation/:id', requireLive, async (req, res) => {
+  app.delete('/api/simulation/:id', requireSimulationAccess, async (req, res) => {
     const record = access(req, req.params.id)
     await exclusive(record, () => {
       if (record.session.status !== 'completed') {
@@ -131,6 +181,84 @@ export function createApp(options: Options) {
         store.save(record)
       }
       res.sendStatus(204)
+    })
+  })
+
+  app.post('/api/simulation/gemini/token', requireSimulationAccess, limit(16, 15), async (req, res) => {
+    const { sessionId } = z.object({ sessionId: idSchema }).parse(req.body)
+    const record = access(req, sessionId)
+    await exclusive(record, async () => {
+      const { session } = record
+      if (session.provider !== 'gemini-live' && session.provider !== 'gemini-mock') {
+        throw new ClientError(400, 'Esta sessão não utiliza Gemini Live.')
+      }
+      if (session.status !== 'active' || Date.now() >= session.deadline) {
+        throw new ClientError(409, 'O tempo da missão terminou.')
+      }
+      if (session.provider === 'gemini-mock') {
+        if (!allowDevProviders) throw new ClientError(403, 'Modo mock disponível apenas em desenvolvimento.')
+        const model = gemini?.model || DEFAULT_GEMINI_LIVE_MODEL
+        const { voice, setup } = buildGeminiLiveSetup(session.missionId, model)
+        res.json({ mock: true, model, voice, expiresAt: session.deadline, setup })
+        return
+      }
+      if (!gemini) throw new ClientError(503, 'Adaptador Gemini Live não configurado no servidor.')
+      if (record.audioCalls >= 3) throw new ClientError(429, 'Limite de conexões Gemini Live atingido nesta sessão.')
+      record.audioCalls++
+      store.save(record)
+      res.json(await gemini.createEphemeralToken(session))
+    })
+  })
+
+  app.post('/api/simulation/turns', requireSimulationAccess, async (req, res) => {
+    const payload = z.object({
+      sessionId: idSchema,
+      turns: z.array(z.object({
+        role: z.enum(['client', 'participant']),
+        text: z.string().trim().min(1).max(850),
+      })).max(maxTurns * 2 + 2),
+      emotion: emotionSchema.optional(),
+      reason: z.enum(['objective', 'limit', 'time', 'stopped']).optional(),
+    }).parse(req.body)
+    const record = access(req, payload.sessionId)
+    await exclusive(record, () => {
+      if (record.session.status === 'completed' || record.session.status === 'abandoned') {
+        res.json(record.session); return
+      }
+      const opening = record.session.turns[0]
+      const rebuilt: ConversationTurn[] = opening ? [opening] : []
+      let participantCount = 0
+      const collectedFlags = new Set(record.session.safetyFlags)
+      for (const item of payload.turns) {
+        if (item.role === 'participant') {
+          if (participantCount >= maxTurns) break
+          const parsed = answerSchema.safeParse(item.text)
+          if (!parsed.success) continue
+          participantCount++
+          const flags = examineAnswer(parsed.data, record.session.missionId)
+          flags.forEach(flag => collectedFlags.add(flag))
+          rebuilt.push({ id: newId(), sessionId: record.session.id, role: 'participant', text: parsed.data, timestamp: Date.now() })
+          if (flags.length) break
+        } else if (safeModelText(item.text, record.session.missionId)) {
+          rebuilt.push({ id: newId(), sessionId: record.session.id, role: 'client', text: item.text.slice(0, 400), timestamp: Date.now() })
+        }
+      }
+      const safetyFlags = [...collectedFlags]
+      const now = Date.now()
+      let next = {
+        ...record.session,
+        turns: rebuilt,
+        safetyFlags,
+        emotion: safetyFlags.length ? 'concerned' as const : (payload.emotion ?? record.session.emotion),
+        revision: record.session.revision + 1,
+      }
+      if (safetyFlags.length) next = closeSession(next, 'safety', now)
+      else if (now >= next.deadline) next = closeSession(next, 'time', now)
+      else if (payload.reason) next = closeSession(next, payload.reason, now)
+      else if (participantCount >= maxTurns && next.status === 'active') next = closeSession(next, 'limit', now)
+      record.session = next
+      store.save(record)
+      res.json(record.session)
     })
   })
 
@@ -169,12 +297,32 @@ export function createApp(options: Options) {
     })
   })
 
-  app.post('/api/simulation/finish', requireLive, async (req, res) => {
-    const payload = z.object({ sessionId: idSchema }).parse(req.body)
+  app.post('/api/simulation/finish', requireSimulationAccess, async (req, res) => {
+    const payload = z.object({
+      sessionId: idSchema,
+      correctedTurns: z.array(z.object({
+        index: z.number().int().nonnegative().max(maxTurns),
+        text: answerSchema,
+      })).max(maxTurns).optional(),
+    }).parse(req.body)
     const record = access(req, payload.sessionId)
     await exclusive(record, async () => {
       if (record.session.status === 'abandoned') throw new ClientError(409, 'A sessão foi descartada.')
       if (record.session.status === 'completed') { res.json(record.session); return }
+      if (payload.correctedTurns?.length) {
+        const edits = new Map(payload.correctedTurns.map(item => [item.index, item.text]))
+        let participantIndex = 0
+        const flags = new Set(record.session.safetyFlags)
+        const updatedTurns = record.session.turns.map(turn => {
+          if (turn.role !== 'participant') return turn
+          const edited = edits.get(participantIndex++)
+          if (!edited) return turn
+          examineAnswer(edited, record.session.missionId).forEach(flag => flags.add(flag))
+          return { ...turn, text: edited }
+        })
+        record.session = { ...record.session, turns: updatedTurns, safetyFlags: [...flags], revision: record.session.revision + 1 }
+        store.save(record)
+      }
       if (record.session.status === 'active') {
         record.session = closeSession(record.session, Date.now() >= record.session.deadline ? 'time' : 'stopped')
         store.save(record)
@@ -183,7 +331,19 @@ export function createApp(options: Options) {
       if (record.evaluationCalls >= 3) throw new ClientError(429, 'Limite de tentativas de avaliação atingido. Inicie uma nova missão.')
       record.evaluationCalls++
       store.save(record)
-      const evaluation = await groqCall(async () => buildEvaluation(await provider!.evaluate(record.session), record.session), 'concluir uma avaliação válida')
+      let evaluation
+      if (record.session.provider === 'gemini-mock') {
+        evaluation = demoEvaluation(record.session)
+      } else if (record.session.provider === 'gemini-live' && gemini) {
+        try {
+          evaluation = buildEvaluation(await gemini.evaluate(record.session), record.session)
+        } catch (err) {
+          if (err instanceof GeminiApiError) throw err
+          throw new ClientError(502, 'A API Gemini não conseguiu concluir uma avaliação válida. Tente novamente.')
+        }
+      } else {
+        evaluation = await groqCall(async () => buildEvaluation(await provider!.evaluate(record.session), record.session), 'concluir uma avaliação válida')
+      }
       record.session = { ...record.session, status: 'completed', evaluation, revision: record.session.revision + 1 }
       store.save(record)
       res.json(record.session)
@@ -206,7 +366,7 @@ export function createApp(options: Options) {
     app.get(/^\/(treinar|gestor|funcionario|feedback|missao|resultado)(\/.*)?$/, (_req, res) => res.sendFile(resolve('dist/index.html')))
   }
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (error instanceof ClientError) { res.status(error.status).json({ error: error.message }); return }
+    if (error instanceof ClientError || error instanceof GeminiApiError) { res.status(error.status).json({ error: error.message }); return }
     if (error instanceof MulterError) {
       res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: 'Gravação inválida ou maior que 3 MB.' }); return
     }
