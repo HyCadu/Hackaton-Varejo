@@ -1,0 +1,13 @@
+node_modules/
+.npm-cache/
+.gradle-local/
+.android-local/
+dist/
+.env
+.env.*
+!.env.example
+data/
+playwright-report/
+test-results/
+android/local.properties
+*.apk
