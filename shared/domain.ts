@@ -6,6 +6,8 @@ export type MissionId = z.infer<typeof missionIdSchema>
 export const emotionSchema = z.enum(['happy', 'concerned', 'frustrated'])
 export type Emotion = z.infer<typeof emotionSchema>
 export type Mode = 'demo' | 'live'
+export const aiProviderSchema = z.enum(['groq', 'gemini-live', 'gemini-mock'])
+export type AIProviderId = z.infer<typeof aiProviderSchema>
 
 export const competencies = [
   { id: 'empathy', name: 'Empatia e cordialidade', max: 20 },
@@ -64,6 +66,7 @@ export interface TrainingSession {
   missionId: MissionId
   participantId?: string
   mode: Mode
+  provider?: AIProviderId
   status: 'active' | 'ended' | 'completed' | 'abandoned'
   startedAt: number
   deadline: number

@@ -1,7 +1,7 @@
-import { Award, Check, Clock3, Headphones, Play, ShieldCheck } from 'lucide-react'
+import { Activity, Award, BookOpen, Check, Clock3, Ear, GraduationCap, Hand, Heart, Lightbulb, Meh, MessageCircle, Play, ShieldCheck, Smile, Sparkles, Sprout, TrendingUp, Trophy } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { competencies, missionIds } from '../shared/domain'
+import { missionIds } from '../shared/domain'
 import type { MissionId } from '../shared/domain'
 import { missions } from '../shared/missions'
 import { baseActionPlan, businessProfile, equivalentComparison, featuredEmployee } from './consultancy'
@@ -10,6 +10,8 @@ import { demoOverview } from './data'
 import { missionVisuals } from './Home'
 import { useTraining } from './training'
 import { Button } from './ui'
+import { CountUp, Reveal } from './Editorial'
+import { QualitativeBadge, scoreToQualitative } from './QualitativeBadge'
 
 const formatDate = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' })
 
@@ -32,160 +34,136 @@ export function EmployeeOverviewPage({
   choose,
   resume,
   onNavigate,
+  openLatestResult,
 }: {
   choose(id: MissionId): void
   resume?: () => void
   onNavigate(href: string): void
+  openLatestResult?: () => void
 }) {
   const localSessions = useLocalSessions()
   const recommended = missions[featuredEmployee.recommendedMissionId]
+  const latestEvaluation = useTraining(state => state.session?.evaluation)
+  const history = [
+    ...localSessions.map(item => ({ id: item.id, missionId: item.missionId, score: item.score, date: formatDate.format(item.date), label: item.mode === 'live' ? 'Com IA' : 'Prática recente' })),
+    ...featuredEmployee.history.map(item => ({ id: item.id, missionId: item.missionId, score: item.score, date: item.dateLabel, label: item.attemptLabel })),
+  ]
+  const averageScore = history.length ? Math.round(history.reduce((sum, item) => sum + item.score, 0) / history.length) : 0
+  const improvement = equivalentComparison.afterScore - equivalentComparison.beforeScore
+  const recommendedVisual = missionVisuals[featuredEmployee.recommendedMissionId]
 
   return (
-    <main className="view">
-      <motion.section
-        className="stage-hero employee-banner"
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: .25 }}
-      >
-        <div className="employee-banner-copy">
-          <span className="stage-badge">{featuredEmployee.role}</span>
-          <h1>Olá, {featuredEmployee.name}</h1>
-          <p>Sua próxima prática recomendada leva 3 minutos e ajuda a consolidar o que vimos no workshop.</p>
-          <div className="actions">
-            <Button onClick={() => choose(featuredEmployee.recommendedMissionId)}>
-              <Play size={16} fill="currentColor" /> Começar simulação de atendimento
-            </Button>
-            {resume && (
-              <Button variant="secondary" className="button-on-dark" onClick={resume}>
-                Retomar missão
-              </Button>
-            )}
-            <Button variant="secondary" className="button-on-dark" onClick={() => onNavigate('/treinar')}>
-              Ver todas as missões
-            </Button>
-          </div>
-        </div>
-
-        <div className="recommended-box">
-          <span className="quiet-label on-dark">Missão recomendada</span>
-          <strong>{recommended.title}</strong>
-          <p>{recommended.description}</p>
-          <small><Clock3 size={13} /> 3 min, voz ou texto</small>
-        </div>
-      </motion.section>
-
-      <div className="editorial-two">
-        <section className="editorial-col">
-          <div className="col-head">
-            <h2>Suas competências</h2>
-            <span className="quiet-label">Evolução (demo)</span>
-          </div>
-          <div className="comp-clean-list">
-            {featuredEmployee.competencyProgress.map(item => (
-              <div className="comp-row" key={item.id}>
-                <div><span>{item.name}</span><strong>{item.score}/{item.max}</strong></div>
-                <progress value={item.score} max={item.max} aria-label={item.name} />
-              </div>
-            ))}
-          </div>
-          <div className="training-done-note">
-            <Check size={15} /> Treinamento concluído: <strong>Workshop de Atendimento Humanizado</strong>
-          </div>
-        </section>
-
-        <section className="editorial-col session-list" style={{ marginTop: 0 }}>
-          <div className="col-head">
-            <h2>Histórico recente</h2>
-            <button type="button" className="text-link" onClick={() => onNavigate('/funcionario/resultados')}>
-              Ver resultados
-            </button>
-          </div>
-          <ul>
-            {localSessions.map(item => (
-              <li key={item.id}>
-                <span>
-                  <strong>{missions[item.missionId].title}</strong>
-                  <small>{formatDate.format(item.date)} — {item.mode === 'live' ? 'Sessão com Groq' : 'Prática demonstrativa'}</small>
-                </span>
-                <b>{item.score}<small>/100</small></b>
-              </li>
-            ))}
-            {featuredEmployee.history.map(item => (
-              <li key={item.id}>
-                <span>
-                  <strong>{missions[item.missionId].title}</strong>
-                  <small>{item.attemptLabel}</small>
-                </span>
-                <b>{item.score}<small>/100</small></b>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </main>
-  )
-}
-
-/* 2. MINHAS MISSÕES — limpa, conectada ao plano de ação */
-export function EmployeeMissionsPage({
-  choose,
-  resume,
-}: {
-  choose(id: MissionId): void
-  resume?: () => void
-}) {
-  return (
-    <main className="view">
-      <header className="view-head">
+    <main className="view employee-dashboard">
+      <motion.header className="employee-dashboard-head" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4 }}>
         <div>
-          <h1>Minhas missões</h1>
-          <p className="view-sub">Escolha uma situação de balcão para praticar em 3 minutos.</p>
+          <span className="employee-kicker"><span className="employee-kicker-dot" /> SEU PAINEL DE ATENDIMENTO</span>
+          <h1>Olá, {featuredEmployee.name.split(' ')[0]} <Hand className="employee-heading-icon" size={27} strokeWidth={1.8} aria-label="Olá" /></h1>
+          <p>Seu progresso, suas práticas e o próximo passo — tudo em um só lugar.</p>
         </div>
-        {resume && (
-          <Button variant="secondary" onClick={resume}>
-            <Play size={15} /> Retomar missão
-          </Button>
-        )}
-      </header>
+        <div className="employee-head-actions">
+          {resume && <Button variant="secondary" onClick={resume}><Activity size={16} /> Retomar prática</Button>}
+          <Button onClick={() => onNavigate('/funcionario/simulacao')}><Play size={16} fill="currentColor" /> Treinar com IA</Button>
+        </div>
+      </motion.header>
 
-      <div className="mission-grid">
-        {missionIds.map(id => {
-          const mission = missions[id]
-          const { Icon, skill, tone } = missionVisuals[id]
-          const action = baseActionPlan.find(item => item.missionId === id)
-          const isRecommended = id === featuredEmployee.recommendedMissionId
-          return (
-            <button
-              key={id}
-              type="button"
-              className={`mission-card ${tone}`}
-              onClick={() => choose(id)}
-            >
-              <div className="mission-art">
-                <div className="mission-symbol"><Icon strokeWidth={1.55} size={27} /></div>
-                <span>{mission.topic}</span>
-                {isRecommended && <span className="mission-rec-badge">Recomendada</span>}
-              </div>
-              <div className="mission-main">
-                {action && <span className="quiet-label" style={{ marginBottom: 4 }}>{action.title}</span>}
-                <h3>{mission.title}</h3>
-                <p>{mission.description}</p>
-                <div className="mission-meta">
-                  <span><Clock3 size={14} /> 3 min</span>
-                  <span><ShieldCheck size={14} /> {skill}</span>
-                  <span className="mission-play"><Play size={13} fill="currentColor" /></span>
+      <section className="employee-stat-grid" aria-label="Resumo do seu progresso">
+        <Reveal className="employee-stat-card employee-stat-highlight" delay={.02}>
+          <span className="employee-stat-icon"><Trophy size={18} /></span>
+          <span className="employee-stat-label">Sua última nota</span>
+          <strong>{history[0] ? <CountUp to={history[0].score} /> : '—'}<small>/100</small></strong>
+          <span className="employee-stat-foot"><Smile size={16} /> {history[0] ? 'Mandou bem!' : 'Faça sua primeira prática'}</span>
+        </Reveal>
+        <Reveal className="employee-stat-card" delay={.08}>
+          <span className="employee-stat-icon stat-icon-mint"><Activity size={18} /></span>
+          <span className="employee-stat-label">Práticas concluídas</span>
+          <strong><CountUp to={history.length} /></strong>
+          <span className="employee-stat-foot">Sua jornada está avançando</span>
+        </Reveal>
+        <Reveal className="employee-stat-card" delay={.14}>
+          <span className="employee-stat-icon stat-icon-lilac"><TrendingUp size={18} /></span>
+          <span className="employee-stat-label">Evolução no cenário</span>
+          <strong>+<CountUp to={improvement} /><small> pts</small></strong>
+          <span className="employee-stat-foot">Comparando práticas equivalentes</span>
+        </Reveal>
+        <Reveal className="employee-stat-card" delay={.2}>
+          <span className="employee-stat-icon stat-icon-amber"><Sparkles size={18} /></span>
+          <span className="employee-stat-label">Média das práticas</span>
+          <strong><CountUp to={averageScore} /><small>/100</small></strong>
+          <span className="employee-stat-foot"><Sprout size={16} /> Um passo de cada vez</span>
+        </Reveal>
+      </section>
+
+      <section className="employee-dashboard-grid">
+        <Reveal className="employee-panel employee-skills-panel">
+          <div className="employee-panel-heading">
+            <span className="employee-panel-icon"><Heart size={18} /></span>
+            <div><h2>Seu jeito de atender</h2><p>Competências que você pratica no balcão</p></div>
+          </div>
+          <div className="employee-skill-list">
+            {featuredEmployee.competencyProgress.map((item, index) => {
+              const percent = Math.round((item.score / item.max) * 100)
+              const { tone, label } = scoreToQualitative(percent)
+              const SkillIcon = [Smile, Ear, MessageCircle, Lightbulb, ShieldCheck][index]
+              return (
+                <div className="employee-skill" key={item.id}>
+                  <span className="employee-skill-face" aria-hidden="true"><SkillIcon size={18} strokeWidth={1.75} /></span>
+                  <div className="employee-skill-main">
+                    <div className="employee-skill-title"><strong>{item.name}</strong></div>
+                    <div className="employee-skill-track"><motion.i initial={{ width: 0 }} whileInView={{ width: `${percent}%` }} viewport={{ once: true }} transition={{ duration: .75, delay: index * .06 }} /></div>
+                  </div>
+                  <QualitativeBadge
+                    tone={tone}
+                    label={label}
+                    tooltip={`${item.score}/${item.max} (${percent}%)`}
+                    size="sm"
+                  />
                 </div>
-              </div>
-            </button>
-          )
-        })}
-      </div>
+              )
+            })}
+          </div>
+          <div className="employee-workshop-chip"><Check size={16} /><span><strong>Workshop concluído</strong><small>Atendimento Humanizado</small></span><GraduationCap size={19} strokeWidth={1.7} aria-hidden="true" /></div>
+        </Reveal>
+
+        <Reveal className="employee-panel employee-progress-panel" delay={.08}>
+          <div className="employee-panel-heading">
+            <span className="employee-panel-icon stat-icon-lilac"><TrendingUp size={18} /></span>
+            <div><h2>Olha o quanto você evoluiu!</h2><p>{equivalentComparison.missionTitle}</p></div>
+          </div>
+          <div className="employee-score-comparison">
+            <div className="employee-score-bubble score-before"><span>ANTES</span><strong>{equivalentComparison.beforeScore}</strong><small>pontos</small><span className="score-face"><Meh size={19} strokeWidth={1.8} /></span></div>
+            <div className="employee-score-connector"><span>+{improvement}</span><i /></div>
+            <div className="employee-score-bubble score-after"><span>AGORA</span><strong>{equivalentComparison.afterScore}</strong><small>pontos</small><span className="score-face"><Smile size={19} strokeWidth={1.8} /></span></div>
+          </div>
+          <div className="employee-progress-note"><Lightbulb size={17} /><p>Você está encontrando próximos passos mais claros para ajudar o cliente. Continue assim!</p></div>
+          {latestEvaluation && openLatestResult && <Button variant="secondary" className="employee-evaluation-link" onClick={openLatestResult}><Award size={16} /> Ver avaliação da última prática</Button>}
+        </Reveal>
+      </section>
+
+      <Reveal className="employee-panel employee-history-panel" delay={.12}>
+        <div className="employee-panel-heading employee-history-heading">
+          <span className="employee-panel-icon stat-icon-amber"><BookOpen size={18} /></span>
+          <div><h2>Suas práticas</h2><p>Cada conversa é mais uma chance de brilhar</p></div>
+          <Button variant="ghost" onClick={() => onNavigate('/funcionario/simulacao')}><Play size={15} /> Nova prática</Button>
+        </div>
+        <div className="employee-history-list">
+          {history.slice(0, 4).map((item, index) => {
+            const { Icon, tone } = missionVisuals[item.missionId]
+            return (
+              <motion.article className="employee-history-item" key={item.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: index * .06 }}>
+                <span className={`employee-history-mission ${tone}`}><Icon size={19} /></span>
+                <span className="employee-history-copy"><strong>{missions[item.missionId].title}</strong><small>{item.date} · {item.label}</small></span>
+                <span className={`employee-history-score ${item.score >= 80 ? 'score-happy' : 'score-growing'}`}><span aria-hidden="true">{item.score >= 80 ? <Smile size={17} strokeWidth={1.8} /> : <Meh size={17} strokeWidth={1.8} />}</span><strong>{item.score}</strong><small>/100</small></span>
+                <button className="employee-repeat-button" type="button" aria-label={`Praticar novamente: ${missions[item.missionId].title}`} onClick={() => choose(item.missionId)}><Play size={15} fill="currentColor" /></button>
+              </motion.article>
+            )
+          })}
+        </div>
+      </Reveal>
     </main>
   )
 }
 
-/* 3. SIMULAÇÃO COM IA — entrada direta no simulador preservado */
+/* 2. TREINAMENTO COM IA — contexto, recomendação e missões no mesmo lugar */
 export function EmployeeSimulatorHubPage({
   status,
   choose,
@@ -195,18 +173,18 @@ export function EmployeeSimulatorHubPage({
   choose(id: MissionId): void
   resume?: () => void
 }) {
+  const recommended = missions[featuredEmployee.recommendedMissionId]
+
   return (
     <main className="view">
-      <section className="hero" aria-labelledby="sim-hub-title">
-        <div className="stage-visual hero-art" aria-hidden="true"><img src="/scene-produto.webp" alt="" /></div>
-        <div className="hero-overlay" />
-        <div className="hero-content">
+      <section className="stage-hero employee-banner training-ai-banner" aria-labelledby="sim-hub-title">
+        <div className="employee-banner-copy">
           <span className="stage-badge">{status.live ? 'IA com Groq pronta' : 'Simulador de balcão'}</span>
-          <h1 id="sim-hub-title">O próximo cliente é virtual.</h1>
+          <h1 id="sim-hub-title">Treinamento com IA</h1>
           <p>Converse por voz ou texto em 3D e receba feedback educativo sobre cinco competências.</p>
           <div className="actions">
             <Button onClick={() => choose(featuredEmployee.recommendedMissionId)}>
-              <Play size={17} fill="currentColor" /> Começar simulação de atendimento
+              <Play size={17} fill="currentColor" /> Começar missão recomendada
             </Button>
             {resume && (
               <Button variant="secondary" className="button-on-dark" onClick={resume}>
@@ -215,92 +193,50 @@ export function EmployeeSimulatorHubPage({
             )}
           </div>
         </div>
-        <div className="hero-caption"><Headphones size={15} /> Balcão virtual, {businessProfile.name}</div>
-      </section>
-    </main>
-  )
-}
-
-/* 4. MEUS RESULTADOS — evolução individual sem excesso de blocos */
-export function EmployeeResultsPage({
-  choose,
-  openLatestResult,
-}: {
-  choose(id: MissionId): void
-  openLatestResult?: () => void
-}) {
-  const latestEvaluation = useTraining(state => state.session?.evaluation)
-  const localSessions = useLocalSessions()
-
-  return (
-    <main className="view">
-      <header className="view-head">
-        <div>
-          <h1>Meus resultados</h1>
-          <p className="view-sub">{featuredEmployee.name} — histórico de simulações e evolução por competência.</p>
+        <div className="recommended-box">
+          <span className="quiet-label on-dark">Missão recomendada</span>
+          <strong>{recommended.title}</strong>
+          <p>{recommended.description}</p>
+          <small><Clock3 size={13} /> {recommended.duration} min, voz ou texto</small>
         </div>
-        {latestEvaluation && openLatestResult && (
-          <Button onClick={openLatestResult}>
-            <Award size={15} /> Ver última avaliação
-          </Button>
-        )}
-      </header>
+      </section>
 
-      <div className="editorial-two">
-        <section className="surface">
-          <span className="quiet-label">Evolução no mesmo cenário</span>
-          <h2>{equivalentComparison.missionTitle}</h2>
-          <div className="comparison-bars" style={{ marginTop: 14 }}>
-            <div className="comp-row">
-              <div><span>1ª prática</span><strong>{equivalentComparison.beforeScore}/100</strong></div>
-              <progress value={equivalentComparison.beforeScore} max={100} />
-            </div>
-            <div className="comp-row">
-              <div><span>2ª prática (após workshop)</span><strong>{equivalentComparison.afterScore}/100</strong></div>
-              <progress value={equivalentComparison.afterScore} max={100} />
-            </div>
+      <section className="view-section" aria-labelledby="training-missions-title">
+        <div className="section-intro">
+          <div>
+            <h2 id="training-missions-title">Escolha uma missão</h2>
+            <p>Cada situação trabalha uma habilidade do dia a dia no balcão.</p>
           </div>
-
-          <div className="comp-clean-list" style={{ marginTop: 20 }}>
-            {competencies.map(({ id, name, max }) => {
-              const item = featuredEmployee.competencyProgress.find(entry => entry.id === id)
-              return (
-                <div className="comp-row" key={id}>
-                  <div><span>{name}</span><strong>{item?.score ?? 0}/{max}</strong></div>
-                  <progress value={item?.score ?? 0} max={max} aria-label={name} />
+        </div>
+        <div className="mission-grid">
+          {missionIds.map(id => {
+            const mission = missions[id]
+            const { Icon, skill, tone } = missionVisuals[id]
+            const action = baseActionPlan.find(item => item.missionId === id)
+            const isRecommended = id === featuredEmployee.recommendedMissionId
+            return (
+              <button key={id} type="button" className={`mission-card ${tone}`} onClick={() => choose(id)}>
+                <div className="mission-art">
+                  <div className="mission-symbol"><Icon strokeWidth={1.55} size={27} /></div>
+                  <span>{mission.topic}</span>
+                  {isRecommended && <span className="mission-rec-badge">Recomendada</span>}
+                  <Icon className="mission-watermark" strokeWidth={.7} aria-hidden="true" />
                 </div>
-              )
-            })}
-          </div>
-        </section>
-
-        <section className="editorial-col">
-          <h2>Práticas concluídas</h2>
-          <div className="stack-sm" style={{ marginTop: 12 }}>
-            {localSessions.map(item => (
-              <article className="surface history-clean" key={item.id}>
-                <div className="fb-row-top">
-                  <strong>{missions[item.missionId].title}</strong>
-                  <b className="score-pill">{item.score}/100</b>
+                <div className="mission-main">
+                  {action && <span className="quiet-label" style={{ marginBottom: 4 }}>{action.title}</span>}
+                  <h3>{mission.title}</h3>
+                  <p>{mission.description}</p>
+                  <div className="mission-meta">
+                    <span><Clock3 size={14} /> {mission.duration} min</span>
+                    <span><ShieldCheck size={14} /> {skill}</span>
+                    <span className="mission-play"><Play size={13} fill="currentColor" /></span>
+                  </div>
                 </div>
-                <small>{formatDate.format(item.date)} — {item.mode === 'live' ? 'Sessão com Groq' : 'Prática demonstrativa'}</small>
-                <button type="button" className="text-link" onClick={() => choose(item.missionId)}>Praticar novamente</button>
-              </article>
-            ))}
-
-            {featuredEmployee.history.map(item => (
-              <article className="surface history-clean" key={item.id}>
-                <div className="fb-row-top">
-                  <strong>{missions[item.missionId].title}</strong>
-                  <b className="score-pill">{item.score}/100</b>
-                </div>
-                <p>{item.highlight}</p>
-                <button type="button" className="text-link" onClick={() => choose(item.missionId)}>Praticar novamente</button>
-              </article>
-            ))}
-          </div>
-        </section>
-      </div>
+              </button>
+            )
+          })}
+        </div>
+      </section>
     </main>
   )
 }

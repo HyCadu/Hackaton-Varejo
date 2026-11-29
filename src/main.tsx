@@ -10,12 +10,12 @@ import type { ProfileRole } from './consultancy'
 import { api } from './data'
 import type { ApiStatus } from './data'
 import {
-  EmployeeMissionsPage, EmployeeOverviewPage, EmployeeResultsPage, EmployeeSimulatorHubPage,
+  EmployeeOverviewPage, EmployeeSimulatorHubPage,
 } from './EmployeePages'
 import { Feedback } from './Feedback'
 import {
-  ActionPlanPage, DiagnosisPage, FeedbacksPage, JourneyPage,
-  ManagerOverviewPage, ResultsPage, TrainingPage,
+  ActionPlanPage, DiagnosisPage, FeedbacksPage,
+  ManagerOverviewPage, ResultsPage,
 } from './ManagerPages'
 import { AppShell } from './Shell'
 import { Briefing, Result, Simulation } from './TrainingViews'
@@ -105,24 +105,35 @@ function App() {
     switch (path) {
       case '/gestor/diagnostico':
         return <DiagnosisPage onNavigate={go} />
-      case '/gestor/jornada':
-        return <JourneyPage onNavigate={go} onSwitchToEmployee={() => switchProfile('employee')} />
       case '/gestor/plano':
-        return <ActionPlanPage choose={choose} onNavigate={go} />
       case '/gestor/capacitacao':
-        return <TrainingPage choose={choose} onSwitchToEmployee={() => switchProfile('employee')} />
+        return (
+          <ActionPlanPage
+            choose={choose}
+            onNavigate={go}
+            onSwitchToEmployee={() => switchProfile('employee')}
+            initialWorkshopOpen={path === '/gestor/capacitacao'}
+          />
+        )
       case '/gestor/resultados':
-        return <ResultsPage status={status} choose={choose} onNavigate={go} />
+      case '/gestor/resultados/equipe':
+        return <ResultsPage status={status} onNavigate={go} />
       case '/gestor/feedbacks':
+      case '/gestor/resultados/negocio':
         return <FeedbacksPage status={status} choose={choose} onNavigate={go} />
       case '/funcionario':
-        return <EmployeeOverviewPage choose={choose} resume={resumeMission} onNavigate={go} />
+      case '/funcionario/resultados':
+        return (
+          <EmployeeOverviewPage
+            choose={choose}
+            resume={resumeMission}
+            onNavigate={go}
+            openLatestResult={session?.evaluation ? () => go('/resultado') : undefined}
+          />
+        )
       case '/treinar':
-        return <EmployeeMissionsPage choose={choose} resume={resumeMission} />
       case '/funcionario/simulacao':
         return <EmployeeSimulatorHubPage status={status} choose={choose} resume={resumeMission} />
-      case '/funcionario/resultados':
-        return <EmployeeResultsPage choose={choose} openLatestResult={session?.evaluation ? () => go('/resultado') : undefined} />
       case '/missao':
         return <Simulation back={backToMissions} openResult={openResult} />
       case '/resultado':

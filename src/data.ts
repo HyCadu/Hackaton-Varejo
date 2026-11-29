@@ -37,7 +37,18 @@ export async function api<T>(path: string, { method = 'GET', body, secret, timeo
   } finally { window.clearTimeout(timer) }
 }
 
-export interface ApiStatus { live: boolean; business?: string; publicUrl?: string }
+export interface ApiStatus {
+  live: boolean
+  business?: string
+  publicUrl?: string
+  dev?: boolean
+  providers?: {
+    groq: boolean
+    geminiLive: boolean
+    geminiMock: boolean
+    geminiModel: string
+  }
+}
 
 const feedbackMissions: Partial<Record<CustomerFeedback['category'], MissionId>> = {
   'Conhecimento de produtos': 'produto',

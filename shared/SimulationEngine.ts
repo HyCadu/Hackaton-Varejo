@@ -1,7 +1,7 @@
 import {
   competencies, evaluationSchema, maxTurns, minTurns, participantTurns, trainingDuration,
 } from './domain'
-import type { CompetencyId, ConversationTurn, Emotion, EndReason, Evaluation, MissionId, Mode, TrainingSession } from './domain'
+import type { AIProviderId, CompetencyId, ConversationTurn, Emotion, EndReason, Evaluation, MissionId, Mode, TrainingSession } from './domain'
 import { missions } from './missions'
 import { examineAnswer, normalize, safetyMessages } from './safety'
 import { newId } from './id'
@@ -10,11 +10,11 @@ function turn(sessionId: string, role: ConversationTurn['role'], text: string, t
   return { id: newId(), sessionId, role, text, timestamp }
 }
 
-export function createSession(missionId: MissionId, mode: Mode, businessId: string, now = Date.now()): TrainingSession {
+export function createSession(missionId: MissionId, mode: Mode, businessId: string, now = Date.now(), provider?: AIProviderId): TrainingSession {
   const id = newId()
   const mission = missions[missionId]
   return {
-    id, businessId, missionId, mode, status: 'active', startedAt: now, deadline: now + trainingDuration,
+    id, businessId, missionId, mode, ...(provider ? { provider } : {}), status: 'active', startedAt: now, deadline: now + trainingDuration,
     turns: [turn(id, 'client', mission.opening, now)], emotion: mission.initialEmotion, safetyFlags: [], revision: 0,
   }
 }

@@ -42,22 +42,25 @@ test('percorre a jornada de consultoria, treina três turnos a 390 px, avalia e 
   await expect(page.getByRole('heading', { name: 'Sua equipe está na etapa de validação do aprendizado.' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 
-  await page.getByRole('button', { name: 'Abrir menu lateral' }).click()
-  await page.getByRole('link', { name: 'Diagnóstico' }).click()
+  await page.getByRole('button', { name: 'Consultar diagnóstico' }).click()
   await expect(page.getByRole('heading', { name: 'Diagnóstico do negócio' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Abrir menu lateral' }).click()
-  await page.getByRole('link', { name: 'Plano de ação' }).click()
-  await expect(page.getByRole('heading', { name: 'Plano de ação' })).toBeVisible()
-
-  await page.getByRole('button', { name: 'Abrir menu lateral' }).click()
-  await page.getByRole('link', { name: 'Capacitação' }).click()
+  await page.getByRole('link', { name: 'Plano e Capacitação' }).click()
+  await expect(page.getByRole('heading', { name: 'Plano e Capacitação' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Workshop de Atendimento Humanizado' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Funcionário', exact: true }).click()
+  await page.getByRole('button', { name: 'Menu do perfil' }).click()
+  await page.getByRole('menuitem', { name: /Mudar para funcionário/ }).click()
   await expect(page.getByRole('heading', { name: 'Olá, Lucas Oliveira' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Ver todas as missões' }).click()
+  await page.getByRole('button', { name: 'Abrir menu lateral' }).click()
+  await page.getByRole('link', { name: 'Treinamento com IA' }).click()
+  await expect(page.getByRole('heading', { name: 'Treinamento com IA' })).toBeVisible()
+  await page.getByRole('button', { name: 'Notificações' }).click()
+  await expect(page.getByRole('dialog', { name: 'Notificação de treinamento' })).toContainText('Com base nas avaliações recentes, geramos um treinamento para você.')
+  await page.getByRole('button', { name: 'Abrir treinamento com IA' }).click()
+  await expect(page.getByRole('heading', { name: 'Treinamento com IA' })).toBeVisible()
   for (const id of missionIds) await expect(page.getByRole('heading', { name: missions[id].title })).toBeVisible()
   await choose(page)
   await startDemoMission(page)
@@ -75,10 +78,15 @@ test('percorre a jornada de consultoria, treina três turnos a 390 px, avalia e 
   await expect(page.getByRole('progressbar')).toHaveCount(5)
   await expect(page.getByText(new RegExp(firstAnswer.slice(0, -1))).first()).toBeVisible()
 
-  await page.getByRole('button', { name: 'Gestor', exact: true }).click()
+  await page.getByRole('button', { name: 'Menu do perfil' }).click()
+  await page.getByRole('menuitem', { name: /Voltar para gestor/ }).click()
   await page.getByRole('button', { name: 'Abrir menu lateral' }).click()
-  await page.getByRole('link', { name: 'Resultados' }).click()
-  await expect(page.locator('.session-list li').first()).toContainText('Prática demonstrativa')
+  await page.getByRole('link', { name: 'Voz do cliente' }).click()
+  await expect(page.getByRole('heading', { name: 'Voz do cliente' })).toBeVisible()
+  await page.getByRole('button', { name: 'Abrir menu lateral' }).click()
+  await page.getByRole('link', { name: 'Evolução da equipe' }).click()
+  await expect(page.getByRole('heading', { name: 'Evolução da equipe' })).toBeVisible()
+  await expect(page.locator('.session-list li').first()).toContainText('Simulação concluída')
 })
 
 test('envia feedback anônimo, associa recomendação ao plano e abre o QR Code', async ({ page }) => {
